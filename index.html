@@ -47,7 +47,7 @@ async function load(){D=await run('getData',K);render()}
 function render(){const m=document.getElementById('m');if(!D)return;
  if(tab==='review'){const L=D.reviews.filter(v=>v['상태']!=='교체됨');m.innerHTML=L.length?L.map(v=>`<div class="card"><h3>${esc(v['제목'])}</h3>
   <div class="meta">${esc(v['채널'])} · ${esc(v['길이'])} · ${esc(v['등록'])} ${badge(v['상태'])}</div>
-  ${v['파일ID']?`<div class="row" style="margin:8px 0"><a class="act send" style="text-align:center;text-decoration:none;color:#fff" href="https://drive.google.com/file/d/${esc(v['파일ID'])}/view" target="_blank">▶ 영상 보기</a><button class="act hold" onclick="inl(this,'${esc(v['파일ID'])}')">여기서 재생</button></div>`:''}
+  ${v['파일ID']?`<div class="row" style="margin:8px 0"><button class="act send" onclick="inl(this,'${esc(v['파일ID'])}')">▶ 영상 재생</button></div>`:''}
   ${v['확인할점']?`<div class="check">확인할 점\n${esc(v['확인할점'])}</div>`:''}
   ${v['메모']?`<div class="res">내 메모: ${esc(v['메모'])}</div>`:''}
   <textarea id="memo_${v.id}" placeholder="수정할 점 (예: 3초 화면 바꿔줘)"></textarea>
@@ -67,7 +67,7 @@ function render(){const m=document.getElementById('m');if(!D)return;
  if(tab==='sched'){const S=D.schedule;const ch=[...new Set(S.map(r=>r['채널']))];
   m.innerHTML=S.length?ch.map(c=>`<div class="card"><h3>${esc(c)}</h3><table>${S.filter(r=>r['채널']===c).map(r=>`<tr><td style="white-space:nowrap">${esc(r['날짜'])} ${esc(r['시각'])}</td><td>${esc(r['제목'])}</td></tr>`).join('')}</table></div>`).join(''):'<div class="empty">예약 정보가 없어요</div>';}
 }
-function inl(b,id){const d=document.createElement('div');d.className='vid';d.innerHTML='<iframe src="https://drive.google.com/file/d/'+id+'/preview" allow="autoplay" allowfullscreen></iframe>';b.parentNode.after(d);b.remove()}
+function inl(b,id){const d=document.createElement('div');d.className='vid';d.innerHTML='<video controls autoplay playsinline style="width:100%;height:100%;background:#000" src="https://drive.usercontent.google.com/download?id='+id+'&export=download"></video><a href="https://drive.google.com/file/d/'+id+'/view" target="_blank" style="display:block;font-size:13px;margin-top:4px">재생 안 되면 드라이브로 열기</a>';b.parentNode.after(d);b.parentNode.remove()}
 async function rv(id,st){const memo=document.getElementById('memo_'+id).value.trim();if(st==='수정'&&!memo){toast('수정할 점을 적어 주세요');return}D=await run('setReview',K,id,st,memo);toast(st+' 저장됨');render()}
 async function sendLink(){const u=document.getElementById('url').value.trim();if(!u){toast('링크를 붙여넣어 주세요');return}D=await run('addLink',K,u,document.getElementById('lmemo').value.trim(),'앱');toast('보냈어요');tab='sent';document.querySelectorAll('nav button').forEach(x=>x.classList.toggle('on',x.dataset.t==='sent'));render()}
 async function sendReq(){const t=document.getElementById('rtext').value.trim();if(!t){toast('내용을 적어 주세요');return}D=await run('addRequest',K,document.getElementById('kind').value,document.getElementById('target').value.trim(),t);toast('보냈어요');tab='sent';document.querySelectorAll('nav button').forEach(x=>x.classList.toggle('on',x.dataset.t==='sent'));render()}
