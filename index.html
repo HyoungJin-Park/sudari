@@ -22,6 +22,7 @@ button.act{border:0;border-radius:10px;padding:12px;font-size:16px;font-weight:7
 .res{background:#f3f7ff;padding:8px;border-radius:8px;font-size:14px;white-space:pre-wrap;margin-top:6px}
 a{color:#2b6cb0;word-break:break-all}.empty{color:#999;text-align:center;padding:30px}
 table{width:100%;border-collapse:collapse;font-size:14px}td{padding:6px 4px;border-bottom:1px solid #eee;vertical-align:top}
+.chips{display:flex;gap:8px;margin:8px 0}.chip{flex:1;border:2px solid #ccc;background:#fff;border-radius:12px;padding:10px 4px;font-size:15px;font-weight:700;color:#555;position:relative}.chip.sel{border-color:#5b3a29;background:#5b3a29;color:#fff}.star{position:absolute;top:-9px;right:6px;background:#f0c040;color:#222;font-size:11px;padding:1px 6px;border-radius:10px}.why{font-size:13px;color:#7a5a3a;margin:-2px 0 6px}
 #toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:#333;color:#fff;padding:10px 18px;border-radius:20px;display:none;z-index:9}
 </style></head>
 <body>
@@ -40,7 +41,7 @@ document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{tab=b.dataset.
 function toast(t){const e=document.getElementById('toast');e.textContent=t;e.style.display='block';setTimeout(()=>e.style.display='none',2000)}
 function esc(s){return String(s||'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))}
 function badge(s){return '<span class="badge b-'+esc(s)+'">'+esc(s||'-')+'</span>'}
-const OPS={getData:[],addLink:['url','memo','src'],addRequest:['kind','target','text'],setReview:['id','status','memo']};
+const OPS={getData:[],addLink:['url','memo','src'],addRequest:['kind','target','text'],setReview:['id','status','memo','ch'],pickLink:['id','ch'],video:['fileId']};
 async function run(fn,k,...a){if(!K){document.getElementById('m').innerHTML='<div class="empty">카톡으로 받은 설치 주소로 처음 한 번 열어 주세요</div>';throw new Error('no key')}const body={k:K,op:'u_'+fn};OPS[fn].forEach((n,i)=>body[n]=a[i]);
  try{const r=await fetch(API,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(body)});const j=await r.json();if(!j.ok)throw new Error(j.error||'오류');return j.data}catch(e){toast('연결 오류: '+e.message);throw e}}
 async function load(){D=await run('getData',K);render()}
@@ -48,7 +49,7 @@ function render(){const m=document.getElementById('m');if(!D)return;
  if(tab==='review'){const L=D.reviews.filter(v=>v['상태']!=='교체됨');m.innerHTML=L.length?L.map(v=>`<div class="card"><h3>${esc(v['제목'])}</h3>
   <div class="meta">${esc(v['채널'])} · ${esc(v['길이'])} · ${esc(v['등록'])} ${badge(v['상태'])}</div>
   ${v['파일ID']?`<div class="row" style="margin:8px 0"><button class="act send" onclick="inl(this,'${esc(v['파일ID'])}')">▶ 영상 재생</button></div>`:''}
-  ${v['확인할점']?`<div class="check">확인할 점\n${esc(v['확인할점'])}</div>`:''}
+  ${chips(v.id,'r',v['선택채널']||v['추천채널']||v['채널'],v['추천채널'])}${v['추천이유']?`<div class="why">★ 추천 이유: ${esc(v['추천이유'])}</div>`:''}${v['확인할점']?`<div class="check">확인할 점\n${esc(v['확인할점'])}</div>`:''}
   ${v['메모']?`<div class="res">내 메모: ${esc(v['메모'])}</div>`:''}
   <textarea id="memo_${v.id}" placeholder="수정할 점 (예: 3초 화면 바꿔줘)"></textarea>
   <div class="row"><button class="act ok" onclick="rv('${v.id}','OK')">OK</button><button class="act fix" onclick="rv('${v.id}','수정')">수정</button><button class="act hold" onclick="rv('${v.id}','보류')">보류</button></div></div>`).join(''):'<div class="empty">검토할 영상이 없어요</div>';}
@@ -61,14 +62,17 @@ function render(){const m=document.getElementById('m');if(!D)return;
   <textarea id="rtext" placeholder="내용"></textarea>
   <button class="act send" onclick="sendReq()">보내기</button></div>
   <div class="card meta">Gmail로도 보낼 수 있어요: 유튜브 공유 → Gmail → 받는 사람 hjpark@rapa-ai.com, 제목 '수다리'</div>`;}
- if(tab==='sent'){const a=D.links.map(x=>({t:'링크',s:x['상태'],d:x['등록'],b:`<a href="${esc(x.url)}" target="_blank">${esc(x.url)}</a>${x['메모']?'<br>'+esc(x['메모']):''}`,r:x['결과'],src:x['출처']}))
+ if(tab==='sent'){const a=D.links.map(x=>({t:'링크',s:x['상태'],d:x['등록'],b:`<a href="${esc(x.url)}" target="_blank">${esc(x.url)}</a>${x['메모']?'<br>'+esc(x['메모']):''}`,r:x['결과'],src:x['출처'],ex:(x['결과']&&x['상태']!=='패스')?(x['추천이유']?`<div class="why" style="margin-top:8px">★ 추천 이유: ${esc(x['추천이유'])}</div>`:'')+chips(x.id,'l',x['선택채널']||'',x['추천채널']):''}))
   .concat(D.requests.map(x=>({t:x['종류'],s:x['상태'],d:x['등록'],b:(x['대상']?'<b>'+esc(x['대상'])+'</b> · ':'')+esc(x['내용']),r:x['답변']}))).sort((p,q)=>q.d.localeCompare(p.d));
-  m.innerHTML=a.length?a.map(x=>`<div class="card"><div class="meta">${esc(x.t)}${x.src?' ('+esc(x.src)+')':''} · ${esc(x.d)} ${badge(x.s)}</div><div>${x.b}</div>${x.r?`<div class="res">${esc(x.r)}</div>`:''}</div>`).join(''):'<div class="empty">보낸 것이 없어요</div>';}
+  m.innerHTML=a.length?a.map(x=>`<div class="card"><div class="meta">${esc(x.t)}${x.src?' ('+esc(x.src)+')':''} · ${esc(x.d)} ${badge(x.s)}</div><div>${x.b}</div>${x.r?`<div class="res">${esc(x.r)}</div>`:''}${x.ex||''}</div>`).join(''):'<div class="empty">보낸 것이 없어요</div>';}
  if(tab==='sched'){const S=D.schedule;const ch=[...new Set(S.map(r=>r['채널']))];
   m.innerHTML=S.length?ch.map(c=>`<div class="card"><h3>${esc(c)}</h3><table>${S.filter(r=>r['채널']===c).map(r=>`<tr><td style="white-space:nowrap">${esc(r['날짜'])} ${esc(r['시각'])}</td><td>${esc(r['제목'])}</td></tr>`).join('')}</table></div>`).join(''):'<div class="empty">예약 정보가 없어요</div>';}
 }
-function inl(b,id){const d=document.createElement('div');d.className='vid';d.innerHTML='<video controls autoplay playsinline style="width:100%;height:100%;background:#000" src="https://drive.usercontent.google.com/download?id='+id+'&export=download"></video><a href="https://drive.google.com/file/d/'+id+'/view" target="_blank" style="display:block;font-size:13px;margin-top:4px">재생 안 되면 드라이브로 열기</a>';b.parentNode.after(d);b.parentNode.remove()}
-async function rv(id,st){const memo=document.getElementById('memo_'+id).value.trim();if(st==='수정'&&!memo){toast('수정할 점을 적어 주세요');return}D=await run('setReview',K,id,st,memo);toast(st+' 저장됨');render()}
+async function inl(b,id){b.disabled=true;b.textContent='영상 불러오는 중… (10~20초)';try{const s=await run('video',K,id);const bin=atob(s);const u8=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u8[i]=bin.charCodeAt(i);const url=URL.createObjectURL(new Blob([u8],{type:'video/mp4'}));const d=document.createElement('div');d.className='vid';d.innerHTML='<video controls autoplay playsinline style="width:100%;height:100%;background:#000" src="'+url+'"></video>';b.parentNode.after(d);b.parentNode.remove()}catch(e){b.disabled=false;b.textContent='▶ 다시 시도'}}
+const SEL={};
+function chips(id,kind,cur,rec){SEL[id]=SEL[id]||cur;const opts=kind==='r'?['수다리포트','수다리 월드']:['수다리포트','수다리 월드','패스'];return '<div class="chips">'+opts.map(o=>'<button class="chip'+(SEL[id]===o?' sel':'')+'" onclick="pick(\''+id+'\',\''+kind+'\',\''+o+'\',this)">'+(rec===o?'<span class="star">★추천</span>':'')+(o==='수다리포트'?'리포트':o==='수다리 월드'?'월드':'패스')+'</button>').join('')+'</div>'}
+async function pick(id,kind,o,b){SEL[id]=o;b.parentNode.querySelectorAll('.chip').forEach(x=>x.classList.toggle('sel',x===b));if(kind==='l'){D=await run('pickLink',K,id,o);toast(o==='패스'?'패스했어요':o+'로 제작 요청했어요');render()}}
+async function rv(id,st){const memo=document.getElementById('memo_'+id).value.trim();if(st==='수정'&&!memo){toast('수정할 점을 적어 주세요');return}D=await run('setReview',K,id,st,memo,SEL[id]||'');toast(st+(SEL[id]?' · '+SEL[id]:'')+' 저장됨');render()}
 async function sendLink(){const u=document.getElementById('url').value.trim();if(!u){toast('링크를 붙여넣어 주세요');return}D=await run('addLink',K,u,document.getElementById('lmemo').value.trim(),'앱');toast('보냈어요');tab='sent';document.querySelectorAll('nav button').forEach(x=>x.classList.toggle('on',x.dataset.t==='sent'));render()}
 async function sendReq(){const t=document.getElementById('rtext').value.trim();if(!t){toast('내용을 적어 주세요');return}D=await run('addRequest',K,document.getElementById('kind').value,document.getElementById('target').value.trim(),t);toast('보냈어요');tab='sent';document.querySelectorAll('nav button').forEach(x=>x.classList.toggle('on',x.dataset.t==='sent'));render()}
 load().then(()=>{if(shared){document.querySelectorAll('nav button').forEach(x=>x.classList.toggle('on',x.dataset.t==='send'));render();const m=shared.match(/https?:\/\/\S+/);document.getElementById('url').value=m?m[0]:shared;document.getElementById('lmemo').focus();}});
