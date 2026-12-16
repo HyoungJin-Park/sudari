@@ -44,11 +44,11 @@ function badge(s){return '<span class="badge b-'+esc(s)+'">'+esc(s||'-')+'</span
 const OPS={getData:[],addLink:['url','memo','src'],addRequest:['kind','target','text'],setReview:['id','status','memo','ch'],pickLink:['id','ch'],video:['fileId']};
 async function run(fn,k,...a){if(!K){document.getElementById('m').innerHTML='<div class="empty">카톡으로 받은 설치 주소로 처음 한 번 열어 주세요</div>';throw new Error('no key')}const body={k:K,op:'u_'+fn};OPS[fn].forEach((n,i)=>body[n]=a[i]);
  try{const r=await fetch(API,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(body)});const j=await r.json();if(!j.ok)throw new Error(j.error||'오류');return j.data}catch(e){toast('연결 오류: '+e.message);throw e}}
-async function load(){D=await run('getData',K);render()}
+async function load(){D=await run('getData',K);render();setTimeout(()=>{prefetch();Object.keys(VC).forEach(markReady)},300)}
 function render(){const m=document.getElementById('m');if(!D)return;
  if(tab==='review'){const L=D.reviews.filter(v=>v['상태']!=='교체됨');m.innerHTML=L.length?L.map(v=>`<div class="card"><h3>${esc(v['제목'])}</h3>
   <div class="meta">${esc(v['채널'])} · ${esc(v['길이'])} · ${esc(v['등록'])} ${badge(v['상태'])}</div>
-  ${v['파일ID']?`<div class="row" style="margin:8px 0"><button class="act send" onclick="inl(this,'${esc(v['파일ID'])}')">▶ 영상 재생</button></div>`:''}
+  ${v['파일ID']?`<div class="row" style="margin:8px 0"><button class="act send" data-vid="${esc(v['파일ID'])}" onclick="inl(this,'${esc(v['파일ID'])}')">▶ 영상 재생</button></div>`:''}
   ${chips(v.id,'r',v['선택채널']||v['추천채널']||v['채널'],v['추천채널'])}${v['추천이유']?`<div class="why">★ 추천 이유: ${esc(v['추천이유'])}</div>`:''}${v['확인할점']?`<div class="check">확인할 점\n${esc(v['확인할점'])}</div>`:''}
   ${v['메모']?`<div class="res">내 메모: ${esc(v['메모'])}</div>`:''}
   <textarea id="memo_${v.id}" placeholder="수정할 점 (예: 3초 화면 바꿔줘)"></textarea>
@@ -68,7 +68,14 @@ function render(){const m=document.getElementById('m');if(!D)return;
  if(tab==='sched'){const S=D.schedule;const ch=[...new Set(S.map(r=>r['채널']))];
   m.innerHTML=S.length?ch.map(c=>`<div class="card"><h3>${esc(c)}</h3><table>${S.filter(r=>r['채널']===c).map(r=>`<tr><td style="white-space:nowrap">${esc(r['날짜'])} ${esc(r['시각'])}</td><td>${esc(r['제목'])}</td></tr>`).join('')}</table></div>`).join(''):'<div class="empty">예약 정보가 없어요</div>';}
 }
-async function inl(b,id){b.disabled=true;b.textContent='영상 불러오는 중… (10~20초)';try{const s=await run('video',K,id);const bin=atob(s);const u8=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u8[i]=bin.charCodeAt(i);const url=URL.createObjectURL(new Blob([u8],{type:'video/mp4'}));const d=document.createElement('div');d.className='vid';d.innerHTML='<video controls autoplay playsinline style="width:100%;height:100%;background:#000" src="'+url+'"></video>';b.parentNode.after(d);b.parentNode.remove()}catch(e){b.disabled=false;b.textContent='▶ 다시 시도'}}
+const VC={};let PF=false;
+async function getVid(id){if(VC[id])return VC[id];try{const c=await caches.open('vids');const m=await c.match('/vid/'+id);if(m){VC[id]=URL.createObjectURL(await m.blob());return VC[id]}}catch(x){}
+ const s=await run('video',K,id);const bin=atob(s);const u8=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u8[i]=bin.charCodeAt(i);const bl=new Blob([u8],{type:'video/mp4'});try{const c=await caches.open('vids');await c.put('/vid/'+id,new Response(bl))}catch(x){}VC[id]=URL.createObjectURL(bl);markReady(id);return VC[id]}
+function markReady(id){document.querySelectorAll('[data-vid="'+id+'"]').forEach(b=>{if(!b.disabled)b.textContent='▶ 영상 재생 (준비됨)'})}
+async function prefetch(){if(PF||!D)return;PF=true;const ids=D.reviews.filter(v=>v['상태']==='검토 대기'&&v['파일ID']).map(v=>v['파일ID']);
+ try{const c=await caches.open('vids');const keys=(await c.keys()).map(r=>new URL(r.url).pathname.replace('/vid/',''));for(const k of keys)if(!D.reviews.some(v=>v['파일ID']===k))await c.delete('/vid/'+k)}catch(x){}
+ for(const id of ids){try{await getVid(id);markReady(id)}catch(x){}}PF=false}
+async function inl(b,id){b.disabled=true;b.textContent=VC[id]?'재생':'영상 불러오는 중…';try{const url=await getVid(id);const d=document.createElement('div');d.className='vid';d.innerHTML='<video controls autoplay playsinline style="width:100%;height:100%;background:#000" src="'+url+'"></video>';b.parentNode.after(d);b.parentNode.remove()}catch(e){b.disabled=false;b.textContent='▶ 다시 시도'}}
 const SEL={};
 function chips(id,kind,cur,rec){SEL[id]=SEL[id]||cur;const opts=kind==='r'?['수다리포트','수다리 월드']:['수다리포트','수다리 월드','패스'];return '<div class="chips">'+opts.map(o=>'<button class="chip'+(SEL[id]===o?' sel':'')+'" onclick="pick(\''+id+'\',\''+kind+'\',\''+o+'\',this)">'+(rec===o?'<span class="star">★추천</span>':'')+(o==='수다리포트'?'리포트':o==='수다리 월드'?'월드':'패스')+'</button>').join('')+'</div>'}
 async function pick(id,kind,o,b){SEL[id]=o;b.parentNode.querySelectorAll('.chip').forEach(x=>x.classList.toggle('sel',x===b));if(kind==='l'){D=await run('pickLink',K,id,o);toast(o==='패스'?'패스했어요':o+'로 제작 요청했어요');render()}}
